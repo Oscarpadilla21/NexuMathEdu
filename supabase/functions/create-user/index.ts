@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || null
+  const fallbackRole = userData.user.app_metadata?.role || null
   const effectiveRole = profileData?.role || fallbackRole
 
   if (profileError || (effectiveRole !== 'admin' && effectiveRole !== 'teacher')) {
@@ -186,6 +186,9 @@ Deno.serve(async (req) => {
     email,
     password,
     email_confirm: true,
+    app_metadata: {
+      role,
+    },
     user_metadata: {
       full_name: fullName,
       role,

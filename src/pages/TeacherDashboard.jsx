@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, Pencil, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Eye, Search, Pencil, Trash2 } from 'lucide-react'
 import UserModal from '../components/dashboard/UserModal'
 import CourseModal from '../components/dashboard/CourseModal'
 import EnrollmentModal from '../components/dashboard/EnrollmentModal'
@@ -73,6 +74,7 @@ async function loadTeacherDashboardData({
 
 export default function TeacherDashboard() {
   const { profile, session } = useAuth()
+  const navigate = useNavigate()
   const [students, setStudents] = useState([])
   const [courses, setCourses] = useState([])
   const [enrollments, setEnrollments] = useState([])
@@ -705,24 +707,35 @@ export default function TeacherDashboard() {
                       <td className="px-5 py-4 text-sm text-slate-600">{student.email}</td>
                       <td className="px-5 py-4 text-sm text-slate-600">{student.grade_level || '-'}</td>
                       <td className="px-5 py-4 text-sm">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const enrollment = filteredEnrollments.find((item) => item.student_id === student.id)
-                            if (enrollment) {
-                              openEnrollmentEditor(enrollment)
-                            } else if (courses.length > 0) {
-                              const course = courses[0]
-                              openEditCourse(course)
-                              setError(`"${student.full_name || student.email}" no está inscrito en ningún curso. Selecciona un curso e inscríbelo.`)
-                            } else {
-                              setError(`"${student.full_name || student.email}" no tiene inscripciones. Crea un curso primero.`)
-                            }
-                          }}
-                          className="rounded-full border border-[#ece8f6] bg-white px-3 py-2 text-xs font-semibold text-[#9d31ff] transition hover:bg-[#f8faff]"
-                        >
-                          {filteredEnrollments.some((item) => item.student_id === student.id) ? 'Ver inscripciones' : 'Inscribir en curso'}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const enrollment = filteredEnrollments.find((item) => item.student_id === student.id)
+                              if (enrollment) {
+                                openEnrollmentEditor(enrollment)
+                              } else if (courses.length > 0) {
+                                const course = courses[0]
+                                openEditCourse(course)
+                                setError(`"${student.full_name || student.email}" no está inscrito en ningún curso. Selecciona un curso e inscríbelo.`)
+                              } else {
+                                setError(`"${student.full_name || student.email}" no tiene inscripciones. Crea un curso primero.`)
+                              }
+                            }}
+                            className="rounded-full border border-[#ece8f6] bg-white px-3 py-2 text-xs font-semibold text-[#9d31ff] transition hover:bg-[#f8faff]"
+                          >
+                            {filteredEnrollments.some((item) => item.student_id === student.id) ? 'Ver inscripciones' : 'Inscribir en curso'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/student?studentId=${encodeURIComponent(student.id)}`)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#ece8f6] bg-[#f8faff] px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#9d31ff]/40 hover:text-[#9d31ff]"
+                            title="Ver tablero como este estudiante"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Ver como alumno
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))

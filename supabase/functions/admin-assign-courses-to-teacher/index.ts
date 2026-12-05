@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || null
+  const fallbackRole = userData.user.app_metadata?.role || null
   const effectiveRole = profileData?.role || fallbackRole
 
   if (effectiveRole !== 'admin') {
@@ -104,46 +104,32 @@ Deno.serve(async (req) => {
     return json({ error: 'Target user is not a teacher' }, 400)
   }
 
-  // Update teacher_id for each course
-  const updatePromises = courseIds.map((courseId) =>
-    adminClient
-      .from('courses')
-      .update({ teacher_id: teacherId })
-      .eq('id', courseId)
-  )
+  // Bulk update teacher_id for all selected courses in a single query
+  const { data: updatedRows, error: bulkUpdateError } = await adminClient
+    .from('courses')
+    .update({ teacher_id: teacherId })
+    .in('id', courseIds)
+    .select('id')
 
-  const results = await Promise.all(updatePromises)
-
-  let successCount = 0
-  let failureCount = 0
-  const errors: string[] = []
-
-  results.forEach((result, index) => {
-    if (result.error) {
-      failureCount++
-      errors.push(`Curso ${courseIds[index]}: ${result.error.message}`)
-    } else {
-      successCount++
-    }
-  })
-
-  if (failureCount > 0 && successCount === 0) {
+  if (bulkUpdateError) {
     return json({
-      error: `Failed to assign all courses. Details: ${errors.slice(0, 3).join('; ')}`,
+      error: `Failed to assign courses. Details: ${bulkUpdateError.message}`,
       details: {
         courseIds,
         teacherId,
-        errors,
       },
     }, 500)
   }
+
+  const successCount = updatedRows?.length ?? 0
+  const failureCount = Math.max(0, courseIds.length - successCount)
 
   return json({
     success: true,
     assigned: successCount,
     failed: failureCount,
     total: courseIds.length,
-    message: `${successCount} cursos asignados a profesor. ${failureCount} fallos.`,
-    errors: failureCount > 0 ? errors : [],
+    message: `${successCount} cursos asignados a profesor.${failureCount > 0 ? ` ${failureCount} omitidos.` : ''}`,
+    errors: [],
   })
 })

@@ -56,7 +56,7 @@ export default function DashboardHeader({
 
         {/* Panel flotante con enlaces y salida de sesion. */}
         <div
-          className={`absolute right-4 top-[72px] w-44 transition-all duration-300 sm:w-48 ${
+          className={`absolute right-4 top-[72px] w-52 transition-all duration-300 sm:w-56 ${
             menuOpen ? 'translate-y-0 opacity-100' : '-translate-y-4 pointer-events-none opacity-0'
           }`}
         >

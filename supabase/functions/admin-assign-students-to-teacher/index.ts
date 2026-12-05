@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || null
+  const fallbackRole = userData.user.app_metadata?.role || null
   const effectiveRole = profileData?.role || fallbackRole
 
   if (effectiveRole !== 'admin') {
@@ -104,47 +104,33 @@ Deno.serve(async (req) => {
     return json({ error: 'Target user is not a teacher' }, 400)
   }
 
-  // Update created_by for each student
-  const updatePromises = studentIds.map((studentId) =>
-    adminClient
-      .from('profiles')
-      .update({ created_by: teacherId })
-      .eq('id', studentId)
-      .eq('role', 'student')
-  )
+  // Bulk update created_by for all selected students in a single query
+  const { data: updatedRows, error: bulkUpdateError } = await adminClient
+    .from('profiles')
+    .update({ created_by: teacherId })
+    .in('id', studentIds)
+    .eq('role', 'student')
+    .select('id')
 
-  const results = await Promise.all(updatePromises)
-
-  let successCount = 0
-  let failureCount = 0
-  const errors: string[] = []
-
-  results.forEach((result, index) => {
-    if (result.error) {
-      failureCount++
-      errors.push(`Estudiante ${studentIds[index]}: ${result.error.message}`)
-    } else {
-      successCount++
-    }
-  })
-
-  if (failureCount > 0 && successCount === 0) {
+  if (bulkUpdateError) {
     return json({
-      error: `Failed to assign all students. Details: ${errors.slice(0, 3).join('; ')}`,
+      error: `Failed to assign students. Details: ${bulkUpdateError.message}`,
       details: {
         studentIds,
         teacherId,
-        errors,
       },
     }, 500)
   }
+
+  const successCount = updatedRows?.length ?? 0
+  const failureCount = Math.max(0, studentIds.length - successCount)
 
   return json({
     success: true,
     assigned: successCount,
     failed: failureCount,
     total: studentIds.length,
-    message: `${successCount} estudiantes asignados a profesor. ${failureCount} fallos.`,
-    errors: failureCount > 0 ? errors : [],
+    message: `${successCount} estudiantes asignados a profesor.${failureCount > 0 ? ` ${failureCount} omitidos.` : ''}`,
+    errors: [],
   })
 })

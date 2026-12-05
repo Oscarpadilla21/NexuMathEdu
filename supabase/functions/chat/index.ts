@@ -150,6 +150,7 @@ type ChatThreadRow = {
   focus: string | null
   language: string | null
   topic: string | null
+  scaffolding: string | null
 }
 
 function buildThreadSettings(thread: Partial<ChatThreadRow> | null | undefined, fallbackProvider?: string) {
@@ -161,6 +162,7 @@ function buildThreadSettings(thread: Partial<ChatThreadRow> | null | undefined, 
       language: thread?.language || undefined,
       provider: thread?.provider || fallbackProvider,
       topic: thread?.topic || undefined,
+      scaffolding: thread?.scaffolding || undefined,
     },
     fallbackProvider
   )
@@ -189,7 +191,7 @@ function resolveProviderConfig(providerId: string | undefined): ProviderConfig |
     label: definition.label,
     url: Deno.env.get(definition.urlEnvName) || definition.defaultUrl,
     apiKey,
-    model: Deno.env.get(definition.modelEnvName) || definition.defaultModel,
+    model: Deno.env.get(definition.modelEnvName) || Deno.env.get('CHAT_MODEL') || definition.defaultModel,
   }
 }
 
@@ -386,7 +388,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || 'student'
+  const fallbackRole = userData.user.app_metadata?.role || 'student'
   const role = profileData?.role || fallbackRole || 'student'
   const profileDefaultProvider = normalizeChatProvider(
     profileData?.chat_provider || userData.user.user_metadata?.chat_provider || DEFAULT_CHAT_SETTINGS.provider
@@ -419,7 +421,7 @@ Deno.serve(async (req) => {
     // Listamos los hilos del usuario objetivo ordenados por actividad reciente.
     const threadsQuery = adminClient
       .from('chat_threads')
-      .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic')
+      .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic, scaffolding')
       .eq('student_id', threadsOwnerId)
       .order('updated_at', { ascending: false })
 
@@ -435,7 +437,7 @@ Deno.serve(async (req) => {
     if (threadId) {
       const { data: requestedThread, error: requestedThreadError } = await adminClient
         .from('chat_threads')
-        .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic')
+        .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic, scaffolding')
         .eq('id', threadId)
         .maybeSingle()
 
@@ -452,7 +454,7 @@ Deno.serve(async (req) => {
     } else if (activeThreadId) {
       const { data: latestThread, error: latestThreadError } = await adminClient
         .from('chat_threads')
-        .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic')
+        .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic, scaffolding')
         .eq('id', activeThreadId)
         .maybeSingle()
 
@@ -531,7 +533,7 @@ Deno.serve(async (req) => {
   if (threadId) {
     const { data: existingThread, error: threadError } = await adminClient
       .from('chat_threads')
-      .select('id, title, student_id, provider, tone, detail_level, focus, language, topic')
+      .select('id, title, student_id, provider, tone, detail_level, focus, language, topic, scaffolding')
       .eq('id', threadId)
       .maybeSingle()
 
@@ -554,6 +556,7 @@ Deno.serve(async (req) => {
           focus: requestedSettings.focus,
           language: requestedSettings.language,
           topic: requestedSettings.topic,
+          scaffolding: requestedSettings.scaffolding,
         })
         .eq('id', threadId)
 
@@ -579,8 +582,9 @@ Deno.serve(async (req) => {
         focus: requestedSettings.focus,
         language: requestedSettings.language,
         topic: requestedSettings.topic,
+        scaffolding: requestedSettings.scaffolding,
       })
-      .select('id, title, student_id, provider, tone, detail_level, focus, language, topic')
+      .select('id, title, student_id, provider, tone, detail_level, focus, language, topic, scaffolding')
       .single()
 
     if (createThreadError) {
@@ -614,10 +618,12 @@ Deno.serve(async (req) => {
     return json({ error: recentMessagesError.message }, 500)
   }
 
+  const MAX_CONTEXT_MESSAGES = 24
+  const contextWindow = (recentMessages || []).slice(-MAX_CONTEXT_MESSAGES)
   const systemPrompt = buildSystemPrompt(role, threadSettings)
   const promptMessages = [
     { role: 'system', content: systemPrompt },
-    ...(recentMessages || []).map((entry) => ({
+    ...contextWindow.map((entry) => ({
       role: entry.sender_role === 'assistant' ? 'assistant' : 'user',
       content: entry.content,
     })),
@@ -646,7 +652,7 @@ Deno.serve(async (req) => {
 
   const { data: threads, error: threadsError } = await adminClient
     .from('chat_threads')
-    .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic')
+    .select('id, student_id, title, created_at, updated_at, provider, tone, detail_level, focus, language, topic, scaffolding')
     .eq('student_id', userData.user.id)
     .order('updated_at', { ascending: false })
 

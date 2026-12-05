@@ -51,7 +51,7 @@ declare
   fallback_role public.user_role;
 begin
   fallback_role :=
-    case coalesce(new.raw_user_meta_data->>'role', 'student')
+    case coalesce(new.raw_app_meta_data->>'role', 'student')
       when 'admin' then 'admin'::public.user_role
       when 'teacher' then 'teacher'::public.user_role
       else 'student'::public.user_role
@@ -93,7 +93,6 @@ set search_path = ''
 as $$
   select coalesce(
     nullif(auth.jwt() -> 'app_metadata' ->> 'role', '')::public.user_role,
-    nullif(auth.jwt() -> 'user_metadata' ->> 'role', '')::public.user_role,
     'student'::public.user_role
   )
 $$;
@@ -200,10 +199,10 @@ create table if not exists public.course_grades (
   id uuid primary key default gen_random_uuid(),
   course_id uuid not null references public.courses(id) on delete cascade,
   student_id uuid not null references public.profiles(id) on delete cascade,
-  note_1 numeric(5,2) not null default 0,
-  note_2 numeric(5,2) not null default 0,
-  note_3 numeric(5,2) not null default 0,
-  final_grade numeric(5,2) not null default 0,
+  note_1 numeric(5,2) not null default 0 check (note_1 >= 0 and note_1 <= 5),
+  note_2 numeric(5,2) not null default 0 check (note_2 >= 0 and note_2 <= 5),
+  note_3 numeric(5,2) not null default 0 check (note_3 >= 0 and note_3 <= 5),
+  final_grade numeric(5,2) not null default 0 check (final_grade >= 0 and final_grade <= 5),
   updated_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -220,6 +219,7 @@ create table if not exists public.chat_threads (
   focus text not null default 'matematicas',
   language text not null default 'espanol',
   topic text not null default 'general',
+  scaffolding text not null default 'socratico',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -511,7 +511,45 @@ create policy "assessments_write_admin_teacher"
 on public.assessments
 for insert
 with check (
-  (select public.has_any_role(ARRAY['admin'::public.user_role, 'teacher'::public.user_role]))
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.courses c
+      where c.id = course_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
+);
+
+drop policy if exists "assessments_update_admin_teacher" on public.assessments;
+create policy "assessments_update_admin_teacher"
+on public.assessments
+for update
+using (
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.courses c
+      where c.id = course_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
+)
+with check (
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.courses c
+      where c.id = course_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
 );
 
 drop policy if exists "grade_records_select" on public.grade_records;
@@ -535,7 +573,17 @@ create policy "grade_records_write_admin_teacher"
 on public.grade_records
 for insert
 with check (
-  (select public.has_any_role(ARRAY['admin'::public.user_role, 'teacher'::public.user_role]))
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.assessments a
+      join public.courses c on c.id = a.course_id
+      where a.id = assessment_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
 );
 
 drop policy if exists "grade_records_update_admin_teacher" on public.grade_records;
@@ -543,10 +591,30 @@ create policy "grade_records_update_admin_teacher"
 on public.grade_records
 for update
 using (
-  (select public.has_any_role(ARRAY['admin'::public.user_role, 'teacher'::public.user_role]))
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.assessments a
+      join public.courses c on c.id = a.course_id
+      where a.id = assessment_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
 )
 with check (
-  (select public.has_any_role(ARRAY['admin'::public.user_role, 'teacher'::public.user_role]))
+  (select public.current_user_role()) = 'admin'::public.user_role
+  or (
+    (select public.current_user_role()) = 'teacher'::public.user_role
+    and exists (
+      select 1
+      from public.assessments a
+      join public.courses c on c.id = a.course_id
+      where a.id = assessment_id
+        and c.teacher_id = (select auth.uid())
+    )
+  )
 );
 
 drop policy if exists "course_grades_select" on public.course_grades;
@@ -681,21 +749,7 @@ with check (
   )
 );
 
--- ============================================================================
--- Foreign key performance indexes (resolves unindexed_foreign_keys advisor warnings)
--- ============================================================================
-create index if not exists courses_teacher_id_idx on public.courses (teacher_id);
-create index if not exists enrollments_student_id_idx on public.enrollments (student_id);
-create index if not exists enrollments_course_id_idx on public.enrollments (course_id);
-create index if not exists assessments_course_id_idx on public.assessments (course_id);
-create index if not exists assessments_created_by_idx on public.assessments (created_by);
-create index if not exists grade_records_assessment_id_idx on public.grade_records (assessment_id);
-create index if not exists grade_records_student_id_idx on public.grade_records (student_id);
-create index if not exists grade_records_graded_by_idx on public.grade_records (graded_by);
-create index if not exists course_grades_course_id_idx on public.course_grades (course_id);
-create index if not exists course_grades_student_id_idx on public.course_grades (student_id);
-create index if not exists course_grades_updated_by_idx on public.course_grades (updated_by);
+-- Additional chat foreign key indexes
 create index if not exists chat_threads_student_id_idx on public.chat_threads (student_id);
 create index if not exists chat_messages_thread_id_idx on public.chat_messages (thread_id);
-create index if not exists profiles_created_by_idx on public.profiles (created_by);
 

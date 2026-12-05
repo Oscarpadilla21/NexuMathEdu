@@ -47,7 +47,7 @@ function AppRoutes() {
         <Route element={<ProtectedLayout />}>
           <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="/teacher" element={<ProtectedRoute allowedRoles={['teacher']}><TeacherDashboard /></ProtectedRoute>} />
-          <Route path="/student" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
+          <Route path="/student" element={<ProtectedRoute allowedRoles={['student', 'teacher', 'admin']}><StudentDashboard /></ProtectedRoute>} />
           <Route path="/perfil" element={<ProtectedRoute allowedRoles={['admin', 'teacher', 'student']}><ProfilePage /></ProtectedRoute>} />
           <Route path="/chat" element={<ProtectedRoute allowedRoles={['admin', 'teacher', 'student']}><ChatPage /></ProtectedRoute>} />
         </Route>

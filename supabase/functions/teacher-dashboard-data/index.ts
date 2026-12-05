@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || 'teacher'
+  const fallbackRole = userData.user.app_metadata?.role || 'student'
   const effectiveRole = profileData?.role || fallbackRole
 
   if (effectiveRole !== 'teacher' && effectiveRole !== 'admin') {

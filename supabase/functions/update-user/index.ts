@@ -25,57 +25,6 @@ Deno.serve(async (req) => {
     return json({ error: 'Missing Authorization header' }, 401)
   }
 
-  let body: {
-    id?: string
-    email?: string
-    full_name?: string
-    role?: string
-    grade_level?: string
-    assigned_grade_levels?: string[] | string
-  }
-
-  try {
-    body = await req.json()
-  } catch {
-    return json({ error: 'Invalid JSON body' }, 400)
-  }
-
-  const id = String(body?.id || '').trim()
-  const email = String(body?.email || '').trim().toLowerCase()
-  const fullName = String(body?.full_name || '').trim()
-  const requestedRole = String(body?.role || 'student')
-  const gradeLevel = String(body?.grade_level || '').trim()
-  const rawAssignedGradeLevels = body?.assigned_grade_levels
-  const normalizeGradeLevels = (value: unknown) => {
-    if (Array.isArray(value)) {
-      return value.map((grade: unknown) => String(grade || '').trim()).filter(Boolean)
-    }
-
-    if (typeof value === 'string') {
-      return value
-        .split(',')
-        .map((grade) => grade.trim())
-        .filter(Boolean)
-    }
-
-    return []
-  }
-
-  const assignedGradeLevels = Array.from(
-    new Set([
-      ...normalizeGradeLevels(rawAssignedGradeLevels),
-    ])
-  )
-
-  const VALID_GRADE_LEVELS = [
-    'Sexto de bachillerato',
-    'Septimo de bachillerato',
-    'Octavo de bachillerato',
-    'Noveno de bachillerato',
-    'Decimo de bachillerato',
-    'Undecimo de bachillerato',
-  ]
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const publishableKey = Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || Deno.env.get('SUPABASE_ANON_KEY')
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -90,63 +39,7 @@ Deno.serve(async (req) => {
     )
   }
 
-  if (!id || !email || !fullName) {
-    return json({ error: 'id, email y full_name son requeridos' }, 400)
-  }
-
-  let role: string
-  if (requestedRole === 'teacher') {
-    role = 'teacher'
-  } else if (requestedRole === 'admin') {
-    role = 'admin'
-  } else {
-    role = 'student'
-  }
-
-  if (role === 'student' && gradeLevel && !VALID_GRADE_LEVELS.includes(gradeLevel)) {
-    return json({ error: `Grado de estudiante inválido. Usa uno de: ${VALID_GRADE_LEVELS.join(', ')}` }, 400)
-  }
-
-  if (role === 'teacher') {
-    const { data: existingTeacherProfile, error: existingTeacherProfileError } = await createClient(supabaseUrl, serviceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
-      .from('profiles')
-      .select('grade_level, assigned_grade_levels')
-      .eq('id', id)
-      .maybeSingle()
-
-    if (existingTeacherProfileError) {
-      return json({ error: existingTeacherProfileError.message }, 500)
-    }
-
-    const fallbackAssignedGrades = Array.isArray(existingTeacherProfile?.assigned_grade_levels)
-      ? existingTeacherProfile.assigned_grade_levels.map((grade: unknown) => String(grade || '').trim()).filter(Boolean)
-      : []
-
-    const resolvedAssignedGrades = assignedGradeLevels.length > 0
-      ? assignedGradeLevels
-      : fallbackAssignedGrades.length > 0
-      ? fallbackAssignedGrades
-      : gradeLevel
-      ? [gradeLevel]
-      : []
-
-    if (resolvedAssignedGrades.length === 0) {
-      return json({ error: 'El profesor debe tener al menos un grado asignado' }, 400)
-    }
-
-    const invalidAssignedGrades = resolvedAssignedGrades.filter((grade) => !VALID_GRADE_LEVELS.includes(grade))
-    if (invalidAssignedGrades.length > 0) {
-      return json({ error: `Grados de profesor inválidos: ${invalidAssignedGrades.join(', ')}` }, 400)
-    }
-
-    body.assigned_grade_levels = resolvedAssignedGrades
-  }
-
+  // Authenticate and authorize caller BEFORE parsing or querying with service_role
   const callerClient = createClient(supabaseUrl, publishableKey, {
     auth: {
       autoRefreshToken: false,
@@ -170,11 +63,76 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || null
+  const fallbackRole = userData.user.app_metadata?.role || null
   const effectiveRole = profileData?.role || fallbackRole
 
   if (profileError || effectiveRole !== 'admin') {
     return json({ error: 'Forbidden' }, 403)
+  }
+
+  let body: {
+    id?: string
+    email?: string
+    full_name?: string
+    role?: string
+    grade_level?: string
+    assigned_grade_levels?: string[] | string
+  }
+
+  try {
+    body = await req.json()
+  } catch {
+    return json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  const id = String(body?.id || '').trim()
+  const email = String(body?.email || '').trim().toLowerCase()
+  const fullName = String(body?.full_name || '').trim()
+  const requestedRole = String(body?.role || 'student')
+  const gradeLevel = String(body?.grade_level || '').trim()
+  const rawAssignedGradeLevels = body?.assigned_grade_levels
+
+  const normalizeGradeLevels = (value: unknown) => {
+    if (Array.isArray(value)) {
+      return value.map((grade: unknown) => String(grade || '').trim()).filter(Boolean)
+    }
+
+    if (typeof value === 'string') {
+      return value
+        .split(',')
+        .map((grade) => grade.trim())
+        .filter(Boolean)
+    }
+
+    return []
+  }
+
+  const assignedGradeLevels = Array.from(new Set(normalizeGradeLevels(rawAssignedGradeLevels)))
+
+  const VALID_GRADE_LEVELS = [
+    'Sexto de bachillerato',
+    'Septimo de bachillerato',
+    'Octavo de bachillerato',
+    'Noveno de bachillerato',
+    'Decimo de bachillerato',
+    'Undecimo de bachillerato',
+  ]
+
+  if (!id || !email || !fullName) {
+    return json({ error: 'id, email y full_name son requeridos' }, 400)
+  }
+
+  let role: string
+  if (requestedRole === 'teacher') {
+    role = 'teacher'
+  } else if (requestedRole === 'admin') {
+    role = 'admin'
+  } else {
+    role = 'student'
+  }
+
+  if (role === 'student' && gradeLevel && !VALID_GRADE_LEVELS.includes(gradeLevel)) {
+    return json({ error: `Grado de estudiante inválido. Usa uno de: ${VALID_GRADE_LEVELS.join(', ')}` }, 400)
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -194,6 +152,31 @@ Deno.serve(async (req) => {
     return json({ error: existingProfileError.message }, 500)
   }
 
+  let resolvedTeacherGrades: string[] = []
+  if (role === 'teacher') {
+    const fallbackAssignedGrades = Array.isArray(existingProfile?.assigned_grade_levels)
+      ? existingProfile.assigned_grade_levels.map((grade: unknown) => String(grade || '').trim()).filter(Boolean)
+      : []
+
+    resolvedTeacherGrades =
+      assignedGradeLevels.length > 0
+        ? assignedGradeLevels
+        : fallbackAssignedGrades.length > 0
+        ? fallbackAssignedGrades
+        : gradeLevel
+        ? [gradeLevel]
+        : []
+
+    if (resolvedTeacherGrades.length === 0) {
+      return json({ error: 'El profesor debe tener al menos un grado asignado' }, 400)
+    }
+
+    const invalidAssignedGrades = resolvedTeacherGrades.filter((grade) => !VALID_GRADE_LEVELS.includes(grade))
+    if (invalidAssignedGrades.length > 0) {
+      return json({ error: `Grados de profesor inválidos: ${invalidAssignedGrades.join(', ')}` }, 400)
+    }
+  }
+
   const profilePayload: Record<string, unknown> = {
     id,
     email,
@@ -210,25 +193,15 @@ Deno.serve(async (req) => {
   }
 
   if (role === 'teacher') {
-    const resolvedAssignedGrades = normalizeGradeLevels(body?.assigned_grade_levels)
-    profilePayload.assigned_grade_levels =
-      resolvedAssignedGrades.length > 0
-        ? resolvedAssignedGrades
-        : Array.isArray(existingProfile?.assigned_grade_levels)
-        ? existingProfile.assigned_grade_levels
-        : []
+    profilePayload.assigned_grade_levels = resolvedTeacherGrades
   }
 
-  const { error: profileUpsertError } = await adminClient.from('profiles').upsert(profilePayload, {
-    onConflict: 'id',
-  })
-
-  if (profileUpsertError) {
-    return json({ error: profileUpsertError.message }, 400)
-  }
-
+  // Update Auth FIRST (including immutable app_metadata.role) so Auth failures do not desync profiles
   const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(id, {
     email,
+    app_metadata: {
+      role,
+    },
     user_metadata: {
       full_name: fullName,
       role,
@@ -239,6 +212,14 @@ Deno.serve(async (req) => {
 
   if (authUpdateError) {
     return json({ error: authUpdateError.message }, 400)
+  }
+
+  const { error: profileUpsertError } = await adminClient.from('profiles').upsert(profilePayload, {
+    onConflict: 'id',
+  })
+
+  if (profileUpsertError) {
+    return json({ error: profileUpsertError.message }, 400)
   }
 
   return json({ success: true })

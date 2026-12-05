@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     .eq('id', userData.user.id)
     .maybeSingle()
 
-  const fallbackRole = userData.user.user_metadata?.role || userData.user.app_metadata?.role || null
+  const fallbackRole = userData.user.app_metadata?.role || null
   const effectiveRole = profileData?.role || fallbackRole
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {

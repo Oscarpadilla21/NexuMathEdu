@@ -5,11 +5,13 @@ import { useAuth } from '../../contexts/AuthContext'
 const navItemsByRole = {
   admin: [
     { label: 'Inicio', to: '/admin' },
+    { label: 'Ver como estudiante', to: '/student' },
     { label: 'Mi perfil', to: '/perfil' },
     { label: 'Chat', to: '/chat' },
   ],
   teacher: [
     { label: 'Inicio', to: '/teacher' },
+    { label: 'Ver como estudiante', to: '/student' },
     { label: 'Mi perfil', to: '/perfil' },
     { label: 'Chat', to: '/chat' },
   ],

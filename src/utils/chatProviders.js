@@ -6,7 +6,7 @@ const CHAT_PROVIDER_DEFINITIONS = [
     urlEnvName: 'CHAT_COMPLETIONS_URL',
     defaultUrl: 'https://api.groq.com/openai/v1/chat/completions',
     apiKeyEnvNames: ['CHAT_API_KEY', 'GROQ_API_KEY'],
-    modelEnvName: 'CHAT_MODEL',
+    modelEnvName: 'GROQ_CHAT_MODEL',
     defaultModel: 'llama-3.1-8b-instant',
   },
   {
@@ -16,7 +16,7 @@ const CHAT_PROVIDER_DEFINITIONS = [
     urlEnvName: 'CEREBRAS_CHAT_COMPLETIONS_URL',
     defaultUrl: 'https://api.cerebras.ai/v1/chat/completions',
     apiKeyEnvNames: ['CEREBRAS_API_KEY'],
-    modelEnvName: 'CHAT_MODEL',
+    modelEnvName: 'CEREBRAS_CHAT_MODEL',
     defaultModel: 'gpt-oss-120b',
   },
 ]
